@@ -1,0 +1,16 @@
+# Python Sanal Ortam
+.venv/
+venv/
+env/
+__pycache__/
+
+# Çevresel Değişkenler (Şifreler)
+.env
+
+# Çekilen Veriler (Çok yer kaplar, gerekirse kodu çalıştırıp tekrar çekebilirsin)
+data/
+raw_json/
+
+# IDE Dosyaları (PyCharm vb.)
+.idea/
+.vscode/

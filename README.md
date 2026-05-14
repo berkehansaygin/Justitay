@@ -43,6 +43,8 @@ Yapay zekâ destekli semantik arama ve Yargıtay kararları için araştırma as
    SELECT COUNT(*) AS cases_satir_sayisi FROM public.cases;
    ```
 
+   Tablo adı **`cases`** (çoğul); `case` ayrılmış kelimedir ve yanlış sorgu verir. **`COUNT(*)`** sonuç ızgarasında her zaman **tek satır** görünür; toplam kayıt sayısı o satırdaki **`cases_satir_sayisi`** hücresindedir (alt durum çubuğundaki “1 rows affected” = sonuç kümesinde bir satır). 50 satırın kendisini listelemek için: `SELECT * FROM public.cases ORDER BY id LIMIT 50;`
+
    **B) Windows’a kurulu pgAdmin masaüstü uygulaması**  
    `postgres` host adı Windows’ta çözülmez. **Register → Server → Connection** alanları:
 
