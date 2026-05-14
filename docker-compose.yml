@@ -36,6 +36,8 @@ services:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
       PGADMIN_CONFIG_SERVER_MODE: "False"
+      # servers.json her başlangıçta yüklensin (eski/bozuk sunucu kaydı kalmasın)
+      PGADMIN_REPLACE_SERVERS_ON_STARTUP: "True"
     ports:
       - "${PGADMIN_PORT:-50580}:80"
     volumes:

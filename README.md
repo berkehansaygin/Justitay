@@ -29,8 +29,19 @@ Yapay zekâ destekli semantik arama ve Yargıtay kararları için araştırma as
 5. **Veritabanına bağlanma**
 
    **A) Tarayıcıdaki pgAdmin (önerilen)**  
-   Sol panelde **Justitay PostgreSQL (Docker)** sunucusu repo’daki `docker/pgadmin/servers.json` ile gelir (ilk konteyner oluşumunda). Üzerine tıklayınca şifre ister: `.env.docker` içindeki `POSTGRES_PASSWORD` (varsayılan `justitay_dev`). İsterseniz **Save password** işaretleyin.  
-   Bu ortamda **Host:** `postgres` (Docker içi DNS; `getaddrinfo` hatası burada oluşmaz).
+   Sol panelde **Justitay PostgreSQL (Docker)** sunucusu `docker/pgadmin/servers.json` ile gelir; şifre: `.env.docker` içindeki `POSTGRES_PASSWORD` (varsayılan `justitay_dev`). **Save password** işaretleyebilirsiniz.  
+   **Sorgu çalıştırırken:** Sol ağaçta **Databases → justitay** üzerinde sağ tık → **Query Tool**. Sunucuya veya `postgres` sistem veritabanına tıklayıp açılan Query Tool’da `cases` tablosu görünmez; hep **`justitay`** seçili olmalı.  
+   Bağlantıyı doğrulamak için Query Tool’da:
+
+   ```sql
+   SELECT current_database() AS su_an_aktif_db;
+   SELECT datname FROM pg_database WHERE datistemplate = false ORDER BY 1;
+   SELECT table_schema, table_name
+   FROM information_schema.tables
+   WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+   ORDER BY 2;
+   SELECT COUNT(*) AS cases_satir_sayisi FROM public.cases;
+   ```
 
    **B) Windows’a kurulu pgAdmin masaüstü uygulaması**  
    `postgres` host adı Windows’ta çözülmez. **Register → Server → Connection** alanları:
@@ -43,7 +54,7 @@ Yapay zekâ destekli semantik arama ve Yargıtay kararları için araştırma as
    | Username | `postgres` (veya `POSTGRES_USER`) |
    | Password | `POSTGRES_PASSWORD` (varsayılan `justitay_dev`) |
 
-   Önceden tarayıcı pgAdmin’i açtıysanız ve listede sunucu yoksa: konteyneri bir kez silip yeniden oluşturun (`docker rm -f justitay-pgadmin` sonra `docker compose --env-file .env.docker up -d`); `servers.json` yalnızca pgAdmin yapılandırması ilk kez oluşurken yüklenir.
+   `docker compose ... up -d` her çalıştığında `servers.json` yeniden uygulanır (`PGADMIN_REPLACE_SERVERS_ON_STARTUP`).
 
    Veritabanı ve `cases` tablosu ilk Postgres kurulumunda `backend/schema.sql` ile oluşur (volume ilk kez boşken).
 

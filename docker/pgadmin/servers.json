@@ -7,8 +7,13 @@
       "Port": 5432,
       "MaintenanceDB": "justitay",
       "Username": "postgres",
-      "SSLMode": "prefer",
-      "Comment": "Aynı Docker ağındaki postgres servisi. Şifre: .env.docker içindeki POSTGRES_PASSWORD (varsayılan justitay_dev)."
+      "Shared": false,
+      "DBRestriction": "justitay",
+      "Comment": "Sol ağaçta yalnızca justitay görünür. Şifre: .env.docker içindeki POSTGRES_PASSWORD (varsayılan justitay_dev). Sorgu penceresini Databases → justitay üzerinden açın.",
+      "ConnectionParameters": {
+        "sslmode": "prefer",
+        "connect_timeout": 10
+      }
     }
   }
 }
