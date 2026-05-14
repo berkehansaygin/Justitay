@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from pathlib import Path
 
@@ -22,6 +23,10 @@ PAGE_END_MARKERS = [
     "Yargıtay Bilgi İşlem",
     "Yargıtay İçtihat Merkezi",
 ]
+
+MAX_CLEANED_CHARS = 2800
+HEAD_CHARS = 1300
+TAIL_CHARS = 1200
 
 
 def normalize_whitespace(text: str) -> str:
@@ -146,6 +151,93 @@ def remove_common_boilerplate(text: str) -> str:
     return text.strip()
 
 
+def strip_dissenting_opinion(text: str) -> str:
+    markers = [
+        "KARŞI OY",
+        "KARSI OY",
+        "MUHALEFET ŞERHİ",
+        "MUHALEFET SERHI",
+    ]
+    indexes = [text.find(marker) for marker in markers if text.find(marker) != -1]
+
+    if indexes:
+        return text[:min(indexes)].strip()
+
+    return text
+
+
+def compact_long_text(text: str) -> str:
+    if len(text) <= MAX_CLEANED_CHARS:
+        return text
+
+    tail_markers = [
+        "V. KARAR",
+        "IV. KARAR",
+        "III. KARAR",
+        "\nKARAR",
+        "Açıklanan sebeplerle",
+        "Açıklanan nedenlerle",
+        "SONUÇ",
+        "S O N U Ç",
+    ]
+    tail_start = max(text.rfind(marker) for marker in tail_markers)
+
+    if tail_start == -1:
+        tail_start = max(len(text) - TAIL_CHARS, HEAD_CHARS)
+    else:
+        tail_start = max(tail_start, HEAD_CHARS)
+
+    head_end = max(text.rfind("\n", 0, HEAD_CHARS), text.rfind(".", 0, HEAD_CHARS))
+    if head_end < HEAD_CHARS // 2:
+        head_end = HEAD_CHARS
+
+    head = text[:head_end].rstrip()
+    tail = text[tail_start:].lstrip()
+    return f"{head}\n\n[...]\n\n{tail}".strip()
+
+
+def extract_decision_outcome(text: str) -> dict:
+    if not text:
+        return {
+            "outcome": "unknown",
+            "outcome_label": "Tespit edilemedi",
+        }
+
+    text_without_dissent = strip_dissenting_opinion(text)
+    result_start = max(text_without_dissent.rfind("SONUÇ"), text_without_dissent.rfind("S O N U Ç"))
+    result_text = text_without_dissent[result_start:] if result_start != -1 else text_without_dissent[-3000:]
+    normalized = result_text.upper()
+
+    if ("DÜZELT" in normalized or "DUZELT" in normalized) and "ONAN" in normalized:
+        return {
+            "outcome": "corrected_affirmed",
+            "outcome_label": "Düzeltilerek onandı",
+        }
+
+    if "BOZUL" in normalized:
+        return {
+            "outcome": "reversed",
+            "outcome_label": "Bozuldu",
+        }
+
+    if "ONAN" in normalized:
+        return {
+            "outcome": "affirmed",
+            "outcome_label": "Onandı",
+        }
+
+    if "REDD" in normalized or "RED" in normalized:
+        return {
+            "outcome": "rejected",
+            "outcome_label": "Reddedildi",
+        }
+
+    return {
+        "outcome": "unknown",
+        "outcome_label": "Tespit edilemedi",
+    }
+
+
 def remove_duplicate_blocks(text: str) -> str:
     paragraphs = re.split(r"\n\s*\n", text)
     seen = set()
@@ -186,12 +278,14 @@ def clean_legal_text(text: str) -> str:
     text = remove_search_result_noise(text)
     text = remove_metadata_lines(text)
     text = remove_common_boilerplate(text)
+    text = strip_dissenting_opinion(text)
     text = remove_duplicate_blocks(text)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n\s*\n+", "\n\n", text)
     text = text.replace("Sonuç:", "SONUÇ:")
     text = text.replace("SONUÇ:", "\n\nSONUÇ:")
     text = improve_section_breaks(text)
+    text = compact_long_text(text)
     return text.strip()
 
 
@@ -202,9 +296,15 @@ def process_cleaning():
         print(f"HATA: {JSON_DIR} klasörü bulunamadı.")
         return
 
+    start_id = int(os.getenv("CLEAN_START_ID", "1"))
+    end_id = int(os.getenv("CLEAN_END_ID", "0"))
+
     files = sorted([
         f for f in JSON_DIR.iterdir()
-        if f.suffix == ".json" and "all_decisions" not in f.name
+        if f.suffix == ".json"
+        and "all_decisions" not in f.name
+        and int(f.stem.split("_")[-1]) >= start_id
+        and (end_id <= 0 or int(f.stem.split("_")[-1]) <= end_id)
     ])
 
     print(f"{len(files)} dosya temizlenmek üzere bulundu.")

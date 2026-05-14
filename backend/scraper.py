@@ -20,10 +20,11 @@ from config import JSON_DIR, RAW_DIR
 
 BASE_URL = "https://karararama.yargitay.gov.tr"
 SEARCH_KEYWORD = "kira"
-MAX_DECISIONS = 50
+MAX_DECISIONS = int(os.getenv("MAX_DECISIONS", "200"))
 WAIT_SECONDS = 20
 DOC_DELAY_SECONDS = 6
 PAGE_DELAY_SECONDS = 10
+PAGE_FETCH_RETRIES = 5
 
 for folder in [RAW_DIR, JSON_DIR]:
     folder.mkdir(parents=True, exist_ok=True)
@@ -81,6 +82,7 @@ def setup_driver():
         service=Service(ChromeDriverManager().install()),
         options=chrome_options,
     )
+    driver.set_script_timeout(WAIT_SECONDS)
     driver.execute_cdp_cmd("Network.enable", {})
     return driver
 
@@ -232,13 +234,22 @@ def fetch_search_page(driver, page_number, page_size=10):
             "pageNumber": page_number,
         }
     }
-    result = driver.execute_async_script(script, f"{BASE_URL}/aramalist", payload)
+    try:
+        result = driver.execute_async_script(script, f"{BASE_URL}/aramalist", payload)
+    except Exception as exc:
+        print(f"Arama sayfası zaman aşımına uğradı: {page_number} ({exc.__class__.__name__})")
+        return []
 
     if not result or not result.get("ok"):
         print(f"Arama sayfası alınamadı: {page_number}")
         return []
 
-    return result.get("json", {}).get("data", {}).get("data", []) or []
+    response_data = (result.get("json") or {}).get("data") or {}
+
+    if not isinstance(response_data, dict):
+        return []
+
+    return response_data.get("data", []) or []
 
 
 def is_document_url(url):
@@ -431,7 +442,11 @@ def get_raw_by_document_id(driver, document_id, retry_count=5):
     """
 
     for attempt in range(1, retry_count + 1):
-        result = driver.execute_async_script(script, f"{BASE_URL}/getDokuman?id={document_id}")
+        try:
+            result = driver.execute_async_script(script, f"{BASE_URL}/getDokuman?id={document_id}")
+        except Exception as exc:
+            print(f"Doküman isteği zaman aşımına uğradı: {document_id} ({exc.__class__.__name__})")
+            result = None
 
         if result and result.get("ok"):
             text = extract_text_from_document_response(result.get("text", ""))
@@ -595,7 +610,16 @@ def scrape_decisions():
         time.sleep(3)
 
         while decision_id <= MAX_DECISIONS:
-            page_items = fetch_search_page(driver, page_number)
+            page_items = []
+
+            for attempt in range(1, PAGE_FETCH_RETRIES + 1):
+                page_items = fetch_search_page(driver, page_number)
+
+                if page_items:
+                    break
+
+                print(f"Sayfa {page_number} alinamadi, tekrar deneniyor ({attempt}/{PAGE_FETCH_RETRIES}).")
+                time.sleep(PAGE_DELAY_SECONDS)
 
             if not page_items:
                 print("Sonuç satırı bulunamadı.")

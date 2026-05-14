@@ -11,12 +11,45 @@ import justitayLogo from "./assets/justitay-logo.png";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:5050/api/v1/";
 const RESULTS_PER_PAGE = 10;
-const MAX_SEARCH_RESULTS = 100;
 const SEARCH_PLACEHOLDER = "Örn: kiracının haksız şekilde evden çıkarılması";
 
 function formatScore(score) {
   if (score === undefined || score === null) return "-";
   return `%${Math.round(score * 100)}`;
+}
+
+function outcomeTone(outcome) {
+  if (outcome === "reversed") return "border-amber-200 bg-amber-50 text-amber-800";
+  if (outcome === "affirmed" || outcome === "corrected_affirmed") {
+    return "border-emerald-200 bg-emerald-50 text-emerald-800";
+  }
+  if (outcome === "rejected") return "border-slate-200 bg-slate-50 text-slate-700";
+  return "border-slate-200 bg-white text-slate-600";
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function highlightSnippet(text, terms) {
+  const uniqueTerms = Array.from(
+    new Set((terms || []).filter((term) => term && term.length >= 3))
+  ).sort((a, b) => b.length - a.length);
+
+  if (!text || uniqueTerms.length === 0) return text;
+
+  const regex = new RegExp(`(${uniqueTerms.map(escapeRegExp).join("|")})`, "giu");
+  const parts = text.split(regex);
+
+  return parts.map((part, index) =>
+    uniqueTerms.some((term) => part.localeCompare(term, "tr", { sensitivity: "base" }) === 0) ? (
+      <mark key={`${part}-${index}`} className="rounded bg-amber-200 px-1 text-slate-950">
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={`${part}-${index}`}>{part}</React.Fragment>
+    )
+  );
 }
 
 function normalizeSearchResult(result) {
@@ -55,10 +88,15 @@ function normalizeSearchResult(result) {
       result.content ||
       "Bu karar için snippet bulunamadı.",
 
+    highlight_terms: result.highlight_terms || [],
+
     topic:
       metadata.topic ||
       metadata.query ||
       "Yargıtay Kararı",
+
+    outcome: metadata.outcome || "unknown",
+    outcome_label: metadata.outcome_label || "Tespit edilemedi",
   };
 }
 
@@ -202,14 +240,14 @@ function SearchHero({ query, setQuery, onSearch, loading }) {
   );
 }
 
-function ResultCard({ result, onOpen }) {
+function ResultCard({ result, onOpen, searchQuery }) {
   return (
     <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-[#101828] px-3 py-1 text-xs font-semibold text-white">
-              {result.topic}
+              {searchQuery || result.topic}
             </span>
 
             <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
@@ -231,7 +269,9 @@ function ResultCard({ result, onOpen }) {
             </span>
           </div>
 
-          <p className="mt-4 leading-7 text-slate-700">{result.snippet}</p>
+          <p className="mt-4 leading-7 text-slate-700">
+            {highlightSnippet(result.snippet, result.highlight_terms)}
+          </p>
         </div>
 
         <button
@@ -245,6 +285,28 @@ function ResultCard({ result, onOpen }) {
   );
 }
 
+function getVisiblePages(currentPage, totalPages) {
+  if (totalPages <= 4) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+
+  const firstPage = Math.min(currentPage, Math.max(1, totalPages - 3));
+  const pages = [
+    firstPage,
+    firstPage + 1,
+    firstPage + 2,
+  ].filter((page) => page <= totalPages);
+
+  if (!pages.includes(totalPages)) {
+    if (totalPages - pages[pages.length - 1] > 1) {
+      pages.push("ellipsis");
+    }
+    pages.push(totalPages);
+  }
+
+  return pages;
+}
+
 function ResultsList({ response, onOpen, currentPage, onPageChange }) {
   if (!response) return null;
 
@@ -253,6 +315,7 @@ function ResultsList({ response, onOpen, currentPage, onPageChange }) {
   const safePage = Math.min(currentPage, totalPages);
   const startIndex = (safePage - 1) * RESULTS_PER_PAGE;
   const pageResults = results.slice(startIndex, startIndex + RESULTS_PER_PAGE);
+  const visiblePages = getVisiblePages(safePage, totalPages);
 
   return (
     <section className="mx-auto max-w-6xl px-6 pb-16">
@@ -278,25 +341,39 @@ function ResultsList({ response, onOpen, currentPage, onPageChange }) {
         <>
           <div className="space-y-4">
             {pageResults.map((result) => (
-              <ResultCard key={result.id} result={result} onOpen={onOpen} />
+              <ResultCard
+                key={result.id}
+                result={result}
+                onOpen={onOpen}
+                searchQuery={response.query}
+              />
             ))}
           </div>
 
           {totalPages > 1 && (
             <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
-              {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
-                <button
-                  key={page}
-                  onClick={() => onPageChange(page)}
-                  className={`h-10 min-w-10 rounded-xl border px-3 text-sm font-semibold transition ${
-                    page === safePage
-                      ? "border-slate-900 bg-slate-900 text-white"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-900"
-                  }`}
-                >
-                  {page}
-                </button>
-              ))}
+              {visiblePages.map((page, index) =>
+                page === "ellipsis" ? (
+                  <span
+                    key={`ellipsis-${index}`}
+                    className="flex h-10 min-w-10 items-center justify-center px-1 text-sm font-semibold text-slate-500"
+                  >
+                    ...
+                  </span>
+                ) : (
+                  <button
+                    key={page}
+                    onClick={() => onPageChange(page)}
+                    className={`h-10 min-w-10 rounded-xl border px-3 text-sm font-semibold transition ${
+                      page === safePage
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-900"
+                    }`}
+                  >
+                    {page}
+                  </button>
+                )
+              )}
             </div>
           )}
         </>
@@ -305,11 +382,70 @@ function ResultsList({ response, onOpen, currentPage, onPageChange }) {
   );
 }
 
-function DetailPage({ caseDetail, onBack }) {
+function SummaryItem({ title, status, children }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {title}
+      </p>
+      <p className="mt-1 text-sm font-bold text-slate-950">
+        {status || "Tespit edilemedi"}
+      </p>
+      <p className="mt-2 text-sm leading-6 text-slate-700">
+        {children || "Bu bilgi karar metninden otomatik olarak çıkarılamadı."}
+      </p>
+    </div>
+  );
+}
+
+function ProceduralSummaryBox({ summary }) {
+  if (!summary) return null;
+
+  return (
+    <div className="mt-6 rounded-3xl border border-slate-200 bg-slate-50 p-5">
+      <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-700">
+        <FileText size={18} /> {summary.title || "Yargılama Özeti"}
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <SummaryItem
+          title="İlk Derece Mahkemesi"
+          status={summary.first_instance?.status}
+        >
+          {summary.first_instance?.summary}
+        </SummaryItem>
+
+        <SummaryItem
+          title="İstinaf"
+          status={summary.appeal?.status}
+        >
+          {summary.appeal?.summary}
+        </SummaryItem>
+
+        <SummaryItem
+          title="İhtiyaç Samimiyeti"
+          status={summary.need_sincerity?.status}
+        >
+          {summary.need_sincerity?.summary}
+        </SummaryItem>
+
+        <SummaryItem
+          title="Yargıtay Gerekçesi"
+          status={summary.supreme_court?.result || summary.supreme_court?.status}
+        >
+          {summary.supreme_court?.reason}
+        </SummaryItem>
+      </div>
+    </div>
+  );
+}
+
+function DetailPage({ caseDetail, onBack, searchQuery }) {
   const [textMode, setTextMode] = useState("raw");
 
   const visibleText = useMemo(() => {
     if (!caseDetail) return "";
+    if (textMode === "summary") return "";
     return textMode === "raw"
       ? caseDetail.raw_text || ""
       : caseDetail.cleaned_text || "";
@@ -331,10 +467,10 @@ function DetailPage({ caseDetail, onBack }) {
           <div>
             <div className="mb-3 flex flex-wrap gap-2">
               <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white">
-                {caseDetail.topic || "Yargıtay Kararı"}
+                {searchQuery || caseDetail.topic || "Yargıtay Kararı"}
               </span>
 {(caseDetail.relevant_keywords || [])
-  .filter((keyword) => keyword && keyword !== caseDetail.topic)
+  .filter((keyword) => keyword && keyword !== caseDetail.topic && keyword !== searchQuery)
   .map((keyword) => (
     <span
       key={keyword}
@@ -363,7 +499,7 @@ function DetailPage({ caseDetail, onBack }) {
           <div className="flex rounded-2xl bg-slate-100 p-1">
             <button
               onClick={() => setTextMode("raw")}
-              className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              className={`rounded-xl px-3 py-2 text-sm font-semibold transition md:px-4 ${
                 textMode === "raw"
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-500"
@@ -373,8 +509,19 @@ function DetailPage({ caseDetail, onBack }) {
             </button>
 
             <button
+              onClick={() => setTextMode("summary")}
+              className={`rounded-xl px-3 py-2 text-sm font-semibold transition md:px-4 ${
+                textMode === "summary"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-500"
+              }`}
+            >
+              Özet
+            </button>
+
+            <button
               onClick={() => setTextMode("cleaned")}
-              className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              className={`rounded-xl px-3 py-2 text-sm font-semibold transition md:px-4 ${
                 textMode === "cleaned"
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-500"
@@ -387,12 +534,26 @@ function DetailPage({ caseDetail, onBack }) {
 
         <div className="mt-8 rounded-3xl border border-slate-200 bg-slate-50 p-6">
           <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-600">
-            <FileText size={18} /> Karar Metni
+            <FileText size={18} /> {textMode === "summary" ? "Özet" : "Karar Metni"}
           </div>
 
-          <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-slate-800">
-            {visibleText || "Bu karar için metin bulunamadı."}
-          </pre>
+          {textMode === "summary" ? (
+            <ProceduralSummaryBox summary={caseDetail.procedural_summary} />
+          ) : (
+            <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-slate-800">
+              {visibleText || "Bu karar için metin bulunamadı."}
+            </pre>
+          )}
+
+          <div className={`mt-6 rounded-2xl border px-5 py-4 ${outcomeTone(caseDetail.outcome)}`}>
+            <p className="text-xs font-semibold uppercase tracking-wide">
+              Karar Sonucu
+            </p>
+            <p className="mt-1 text-lg font-bold">
+              {caseDetail.outcome_label || "Tespit edilemedi"}
+            </p>
+          </div>
+
         </div>
       </section>
     </main>
@@ -401,7 +562,7 @@ function DetailPage({ caseDetail, onBack }) {
 
 export default function JustitayFrontend() {
   const [query, setQuery] = useState(
-    "kiracının haksız şekilde evden çıkarılması"
+    ""
   );
   const [searchResponse, setSearchResponse] = useState(null);
   const [selectedCase, setSelectedCase] = useState(null);
@@ -435,7 +596,6 @@ export default function JustitayFrontend() {
         },
         body: JSON.stringify({
           query: trimmedQuery,
-          top_k: MAX_SEARCH_RESULTS,
         }),
       });
 
@@ -501,6 +661,7 @@ export default function JustitayFrontend() {
         <DetailPage
           caseDetail={selectedCase}
           onBack={() => setSelectedCase(null)}
+          searchQuery={searchResponse?.query}
         />
       ) : (
         <>

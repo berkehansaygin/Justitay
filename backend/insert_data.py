@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import hashlib
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 import psycopg2
 from sentence_transformers import SentenceTransformer
 
+from clean_text import extract_decision_outcome
 from config import Config, JSON_DIR, CLEANED_DIR, RAW_DIR
 
 
@@ -163,12 +165,17 @@ class CaseRepository:
             print(f"HATA: JSON klasörü bulunamadı: {JSON_DIR}")
             return []
 
+        start_id = int(os.getenv("INSERT_START_ID", "1"))
+        end_id = int(os.getenv("INSERT_END_ID", "0"))
+
         files = sorted(
             [
                 file
                 for file in JSON_DIR.iterdir()
                 if file.suffix.lower() == ".json"
                 and file.name != "all_decisions.json"
+                and int(file.stem.split("_")[-1]) >= start_id
+                and (end_id <= 0 or int(file.stem.split("_")[-1]) <= end_id)
             ]
         )
 
@@ -186,7 +193,12 @@ class CaseRepository:
             print("Aktarılacak JSON dosyası bulunamadı.")
             return
 
-        self.reset_cases_table()
+        reset_db = os.getenv("RESET_CASES_TABLE", "1").strip().lower() not in {"0", "false", "no"}
+
+        if reset_db:
+            self.reset_cases_table()
+        else:
+            print("Append modu: mevcut cases verileri korunuyor.")
 
         cursor = self.conn.cursor()
 
@@ -258,6 +270,7 @@ class CaseRepository:
             title = " - ".join(title_parts) if title_parts else "Bilinmeyen Mahkeme"
 
             metadata = self.build_metadata(meta)
+            metadata.update(extract_decision_outcome(raw_text or cleaned_content))
 
             print(f"[{index}/{total}] Vektör üretiliyor: {cleaned_filename}")
 

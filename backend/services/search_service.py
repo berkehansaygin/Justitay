@@ -183,12 +183,18 @@ class SearchService:
         folded_root = cls.term_root(folded_term)
         variants = {term, root, folded_term, folded_root}
 
-        if root.startswith("kirac") or root.startswith("kira") or folded_root.startswith("kirac") or folded_root.startswith("kira"):
+        if root.startswith("çık") or folded_root.startswith("cik"):
+            variants = {"tahliye", "çıkarıl", "cikaril", "boşalt", "bosalt"}
+        if root.startswith("kirac") or folded_root.startswith("kirac"):
+            variants.update({"kiracı", "kiraci", "kirac"})
+        elif root.startswith("kira") or folded_root.startswith("kira"):
             variants.update({"kira", "kiracı", "kiraci", "kiralan", "kiraya"})
         if root in {"ev", "konut"} or folded_root in {"ev", "konut"}:
             variants.update({"ev", "konut", "taşınmaz", "tasinmaz", "mecur", "kiralanan"})
         if root.startswith("çıkar") or folded_root.startswith("cikar") or root.startswith("tahliye") or folded_root.startswith("tahliye"):
             variants.update({"tahliye", "çıkar", "cikar", "çıkart", "cikart", "çıkarıl", "cikaril", "boşalt", "bosalt"})
+        if root.startswith("atıl") or folded_root.startswith("atil"):
+            variants.update({"atıl", "atil", "atılma", "atilma", "tahliye", "çıkarıl", "cikaril", "boşalt", "bosalt"})
         if root == "zorla" or folded_root == "zorla":
             variants.update({"zorla", "haksız", "haksiz", "tahliye"})
 
@@ -275,18 +281,43 @@ class SearchService:
         return content[:max_length].strip() + "..."
 
     @classmethod
+    def query_match_terms(cls, query):
+        terms = []
+
+        for term in cls.tokenize(query):
+            root = cls.term_root(term)
+            folded_root = cls.term_root(cls.fold_turkish(term))
+
+            for variant in cls.term_variants(term):
+                folded_variant = cls.fold_turkish(variant)
+
+                if len(folded_variant) < 4:
+                    continue
+
+                if (root.startswith("kirac") or folded_root.startswith("kirac")) and folded_variant in {"kira", "kiralan", "kiraya"}:
+                    continue
+
+                terms.append(variant)
+
+        return sorted(set(terms), key=len, reverse=True)
+
+    @classmethod
     def make_keyword_snippet(cls, content, query, max_length=280):
         if not content:
             return ""
 
-        terms = cls.tokenize(query)
+        terms = cls.query_match_terms(query)
 
         if not terms:
             return cls.make_snippet(content, max_length)
 
         compact = re.sub(r"\s+", " ", content).strip()
-        lowered = compact.casefold()
-        indexes = [lowered.find(term) for term in terms if lowered.find(term) != -1]
+        folded_compact = cls.fold_turkish(compact)
+        indexes = [
+            folded_compact.find(cls.fold_turkish(term))
+            for term in terms
+            if folded_compact.find(cls.fold_turkish(term)) != -1
+        ]
 
         if not indexes:
             return cls.make_snippet(content, max_length)
@@ -303,7 +334,7 @@ class SearchService:
 
         return snippet
 
-    def search(self, query, top_k=20):
+    def search(self, query, top_k=None):
         print(f"Aranan kavram: '{query}'")
 
         query_terms = self.tokenize(query)
@@ -338,7 +369,11 @@ class SearchService:
             if keyword_score == 0.0 and semantic_score < MIN_SEMANTIC_ONLY_SCORE:
                 continue
 
-            ranking_score = self.score_to_display((semantic_score * 0.55) + (keyword_score * 0.45))
+            coverage = matched_terms / max(total_terms, 1)
+            ranking_score = self.score_to_display((semantic_score * 0.45) + (keyword_score * 0.55))
+
+            if total_terms > 1 and coverage < 1.0:
+                ranking_score *= coverage
 
             if total_terms == 1 and matched_terms == 0:
                 continue
@@ -352,7 +387,7 @@ class SearchService:
             if ranking_score < MIN_RANKING_SCORE:
                 continue
 
-            if len(query_terms) == 1 and keyword_score == 1.0:
+            if len(query_terms) == 1 and keyword_score == 1.0 and coverage == 1.0:
                 display_score = 1.0
             else:
                 display_score = ranking_score
@@ -370,9 +405,13 @@ class SearchService:
                 "keyword_score": round(keyword_score, 4),
                 "matched_terms": matched_terms,
                 "total_terms": total_terms,
+                "highlight_terms": self.query_match_terms(query),
             })
 
         scored_results.sort(key=lambda item: item["ranking_score"], reverse=True)
+
+        if top_k is None:
+            return scored_results
 
         return scored_results[:top_k]
 

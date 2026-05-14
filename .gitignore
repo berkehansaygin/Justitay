@@ -12,3 +12,11 @@ __pycache__/
 
 # Frontend
 frontend/node_modules/
+
+# Logs
+*.log
+
+# Environment files
+.env
+frontend/.env
+backend/.env
