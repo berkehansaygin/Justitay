@@ -25,7 +25,7 @@ Yapay zekâ destekli semantik arama ve Yargıtay kararları için araştırma as
    docker compose --env-file .env.docker up -d
    ```
 
-4. **pgAdmin:** tarayıcıda `http://localhost:50580` — giriş e-posta ve şifre `.env.docker` içindeki `PGADMIN_*` değerleri (örnek: `admin@justitay.local` / `admin`).
+4. **pgAdmin:** tarayıcıda `http://localhost:50580` — giriş e-posta ve şifre `.env.docker` içindeki `PGADMIN_*` değerleri (örnek: `admin@example.com` / `admin`).
 5. pgAdmin’de **Register → Server**:
    - **General → Name:** `Justitay` (istediğiniz isim)
    - **Connection → Host:** `postgres` (Docker ağındaki servis adı)
