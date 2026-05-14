@@ -1,0 +1,14 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Justitay PostgreSQL (Docker)",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "justitay",
+      "Username": "postgres",
+      "SSLMode": "prefer",
+      "Comment": "Aynı Docker ağındaki postgres servisi. Şifre: .env.docker içindeki POSTGRES_PASSWORD (varsayılan justitay_dev)."
+    }
+  }
+}

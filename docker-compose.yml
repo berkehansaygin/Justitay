@@ -2,6 +2,10 @@
 # Kullanım: repo kökünde `.env.docker.example` dosyasını `.env.docker` olarak kopyalayıp düzenleyin, sonra:
 #   docker compose --env-file .env.docker up -d
 # Şifreleri üretimde asla varsayılan bırakmayın.
+#
+# pgAdmin bağlantı özeti:
+# - Tarayıcı (bu compose’taki pgAdmin): sunucu docker/pgadmin/servers.json ile ön tanımlı; Host=postgres.
+# - Windows’ta kurulu pgAdmin masaüstü: Host=127.0.0.1, Port=.env.docker POSTGRES_PORT (varsayılan 5432).
 
 services:
   postgres:
@@ -34,6 +38,8 @@ services:
       PGADMIN_CONFIG_SERVER_MODE: "False"
     ports:
       - "${PGADMIN_PORT:-50580}:80"
+    volumes:
+      - ./docker/pgadmin/servers.json:/pgadmin4/servers.json:ro
     depends_on:
       postgres:
         condition: service_healthy

@@ -25,17 +25,29 @@ Yapay zekâ destekli semantik arama ve Yargıtay kararları için araştırma as
    docker compose --env-file .env.docker up -d
    ```
 
-4. **pgAdmin:** tarayıcıda `http://localhost:50580` — giriş e-posta ve şifre `.env.docker` içindeki `PGADMIN_*` değerleri (örnek: `admin@example.com` / `admin`).
-5. pgAdmin’de **Register → Server**:
-   - **General → Name:** `Justitay` (istediğiniz isim)
-   - **Connection → Host:** `postgres` (Docker ağındaki servis adı)
-   - **Port:** `5432`
-   - **Maintenance database:** `justitay`
-   - **Username / Password:** `.env.docker` içindeki `POSTGRES_USER` / `POSTGRES_PASSWORD`
+4. **pgAdmin (tarayıcı, Docker):** `http://localhost:50580` — giriş: `.env.docker` içindeki `PGADMIN_DEFAULT_EMAIL` / `PGADMIN_DEFAULT_PASSWORD` (örnek: `admin@example.com` / `admin`).
+5. **Veritabanına bağlanma**
 
-   Veritabanı ve `cases` tablosu ilk `postgres` kurulumunda `backend/schema.sql` ile otomatik oluşur; pgAdmin ile ekstra “CREATE DATABASE” gerekmez (ilk kez volume boşken).
+   **A) Tarayıcıdaki pgAdmin (önerilen)**  
+   Sol panelde **Justitay PostgreSQL (Docker)** sunucusu repo’daki `docker/pgadmin/servers.json` ile gelir (ilk konteyner oluşumunda). Üzerine tıklayınca şifre ister: `.env.docker` içindeki `POSTGRES_PASSWORD` (varsayılan `justitay_dev`). İsterseniz **Save password** işaretleyin.  
+   Bu ortamda **Host:** `postgres` (Docker içi DNS; `getaddrinfo` hatası burada oluşmaz).
 
-6. Backend `.env`: `backend/.env.example` dosyasını `backend/.env` yapın; Docker ile aynı kullanıcı/şifre/veritabanı adını kullanın (`DB_HOST=localhost`, `DB_PORT` dışarıdan map edilen port).
+   **B) Windows’a kurulu pgAdmin masaüstü uygulaması**  
+   `postgres` host adı Windows’ta çözülmez. **Register → Server → Connection** alanları:
+
+   | Alan | Değer |
+   |------|--------|
+   | Host | `127.0.0.1` |
+   | Port | `.env.docker` içindeki `POSTGRES_PORT` (varsayılan `5432`) |
+   | Maintenance database | `justitay` |
+   | Username | `postgres` (veya `POSTGRES_USER`) |
+   | Password | `POSTGRES_PASSWORD` (varsayılan `justitay_dev`) |
+
+   Önceden tarayıcı pgAdmin’i açtıysanız ve listede sunucu yoksa: konteyneri bir kez silip yeniden oluşturun (`docker rm -f justitay-pgadmin` sonra `docker compose --env-file .env.docker up -d`); `servers.json` yalnızca pgAdmin yapılandırması ilk kez oluşurken yüklenir.
+
+   Veritabanı ve `cases` tablosu ilk Postgres kurulumunda `backend/schema.sql` ile oluşur (volume ilk kez boşken).
+
+6. Backend `.env`: `backend/.env.example` dosyasını `backend/.env` yapın. Docker’daki Postgres’e yerel Flask’tan bağlanırken **`DB_HOST=127.0.0.1`** ve **`DB_PORT`**, `.env.docker` ile aynı map port (varsayılan `5432`) kullanın.
 
 7. Backend ve frontend’i yerelde çalıştırmak için: `backend/README.md`, `frontend/README.md` veya `markdowns/README_WINDOWS.md`.
 
