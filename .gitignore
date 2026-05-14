@@ -1,16 +1,14 @@
-# Python Sanal Ortam
+# Yerel gizli ayarlar
+.env.docker
+
+# Python
 .venv/
 venv/
-env/
 __pycache__/
+*.pyc
 
-# Çevresel Değişkenler (Şifreler)
-.env
-
-# Çekilen Veriler (Çok yer kaplar, gerekirse kodu çalıştırıp tekrar çekebilirsin)
-data/
-raw_json/
-
-# IDE Dosyaları (PyCharm vb.)
+# IDE
 .idea/
-.vscode/
+
+# Frontend
+frontend/node_modules/

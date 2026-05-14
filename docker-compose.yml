@@ -1,0 +1,42 @@
+# Justitay: PostgreSQL + pgAdmin (geliştirme)
+# Kullanım: repo kökünde `.env.docker.example` dosyasını `.env.docker` olarak kopyalayıp düzenleyin, sonra:
+#   docker compose --env-file .env.docker up -d
+# Şifreleri üretimde asla varsayılan bırakmayın.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: justitay-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-justitay_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-justitay}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - justitay_pgdata:/var/lib/postgresql/data
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: justitay-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@justitay.local}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports:
+      - "${PGADMIN_PORT:-50580}:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  justitay_pgdata:
